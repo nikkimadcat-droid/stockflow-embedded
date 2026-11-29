@@ -704,7 +704,7 @@ export default function Transfers() {
   const [loadedOnHand, setLoadedOnHand] = useState(new Set());
   const [csvNotFound, setCsvNotFound] = useState({});
   const [csvAdded, setCsvAdded] = useState({});
-  const [showReceived, setShowReceived] = useState(false);
+  const [showCompleted, setShowCompleted] = useState(false);
 
   const [newTemplateName, setNewTemplateName] = useState("");
   const [newTemplateFrom, setNewTemplateFrom] = useState(locations[0]?.id ?? "");
@@ -744,11 +744,13 @@ export default function Transfers() {
 
   const selectedTemplate = templates.find(t => t.id === selectedTemplateId);
 
-  // Received transfers are hidden unless "Show received transfers" is checked.
-  const visibleTransfers = showReceived
+  // Pushed (or received) transfers are hidden unless "Show completed transfers" is checked.
+  // Nothing is deleted — checking the box brings them all back.
+  const isDone = t => !!t.pushedAt || t.status === "received";
+  const visibleTransfers = showCompleted
     ? transfers
-    : transfers.filter(t => t.status !== "received");
-  const hiddenReceivedCount = transfers.length - visibleTransfers.length;
+    : transfers.filter(t => !isDone(t));
+  const hiddenCompletedCount = transfers.length - visibleTransfers.length;
 
   function toggleNewVendor(v) {
     setNewTemplateVendors(prev => { const s = new Set(prev); s.has(v) ? s.delete(v) : s.add(v); return s; });
@@ -887,12 +889,24 @@ export default function Transfers() {
     setRemovedItems(prev => ({ ...prev, [transferId]: new Set([...(prev[transferId] ?? []), itemId]) }));
   }
 
+  // Marks every item from one vendor as removed (still needs "Save changes" to stick).
+  function handleRemoveVendor(transferId, items) {
+    setRemovedItems(prev => ({
+      ...prev,
+      [transferId]: new Set([...(prev[transferId] ?? []), ...items.map(i => i.id)]),
+    }));
+  }
+
   function handleRestoreItem(transferId, itemId) {
     setRemovedItems(prev => {
       const s = new Set(prev[transferId] ?? []);
       s.delete(itemId);
       return { ...prev, [transferId]: s };
     });
+  }
+
+  function handleRestoreAll(transferId) {
+    setRemovedItems(prev => { const n = { ...prev }; delete n[transferId]; return n; });
   }
 
   function handleSaveItems(transfer) {
@@ -1207,9 +1221,9 @@ export default function Transfers() {
           {transfers.length > 0 && (
             <div style={{ marginBottom: "1rem" }}>
               <Checkbox
-                label={`Show received transfers${hiddenReceivedCount > 0 ? ` (${hiddenReceivedCount} hidden)` : ""}`}
-                checked={showReceived}
-                onChange={setShowReceived}
+                label={`Show completed transfers${hiddenCompletedCount > 0 ? ` (${hiddenCompletedCount} hidden)` : ""}`}
+                checked={showCompleted}
+                onChange={setShowCompleted}
               />
             </div>
           )}
@@ -1234,6 +1248,7 @@ export default function Transfers() {
               removed: poRemoved.has(i.id),
             }));
             const activeItems = displayItems.filter(i => !i.removed);
+            const removedList = displayItems.filter(i => i.removed);
             const totalUnits = activeItems.reduce((s, i) => s + i.qty, 0);
 
             const hasOnHandData = transfer.items.some(i => i.srcOnHand > 0 || i.destOnHand > 0);
@@ -1373,7 +1388,16 @@ export default function Transfers() {
                             </Banner>
                           )}
 
-                          {displayItems.filter(i => i.removed).map(item => (
+                          {removedList.length > 0 && (
+                            <InlineStack align="space-between" blockAlign="center">
+                              <Text tone="subdued">
+                                {removedList.length} item{removedList.length === 1 ? "" : "s"} marked for removal — click Save changes to confirm.
+                              </Text>
+                              <Button variant="plain" onClick={() => handleRestoreAll(transfer.id)}>Restore all</Button>
+                            </InlineStack>
+                          )}
+
+                          {removedList.map(item => (
                             <div key={item.id} style={{ opacity: 0.4 }}>
                               <InlineStack align="space-between">
                                 <Text tone="subdued"><s>{item.vendor} · {item.productTitle} · {item.sku}</s></Text>
@@ -1389,7 +1413,12 @@ export default function Transfers() {
                           {Object.entries(byVendor).sort(([a], [b]) => a.localeCompare(b)).map(([vendor, items]) => (
                             <BlockStack key={vendor} gap="200">
                               <div style={{ background: "#f6f6f7", padding: "6px 12px", borderRadius: "6px" }}>
-                                <Text variant="headingSm">{vendor}</Text>
+                                <InlineStack align="space-between" blockAlign="center">
+                                  <Text variant="headingSm">{vendor} ({items.length})</Text>
+                                  <Button variant="plain" tone="critical" onClick={() => handleRemoveVendor(transfer.id, items)}>
+                                    Remove all {vendor}
+                                  </Button>
+                                </InlineStack>
                               </div>
                               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
                                 <thead>

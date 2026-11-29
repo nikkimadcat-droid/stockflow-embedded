@@ -704,6 +704,7 @@ export default function Transfers() {
   const [loadedOnHand, setLoadedOnHand] = useState(new Set());
   const [csvNotFound, setCsvNotFound] = useState({});
   const [csvAdded, setCsvAdded] = useState({});
+  const [showReceived, setShowReceived] = useState(false);
 
   const [newTemplateName, setNewTemplateName] = useState("");
   const [newTemplateFrom, setNewTemplateFrom] = useState(locations[0]?.id ?? "");
@@ -742,6 +743,12 @@ export default function Transfers() {
   }
 
   const selectedTemplate = templates.find(t => t.id === selectedTemplateId);
+
+  // Received transfers are hidden unless "Show received transfers" is checked.
+  const visibleTransfers = showReceived
+    ? transfers
+    : transfers.filter(t => t.status !== "received");
+  const hiddenReceivedCount = transfers.length - visibleTransfers.length;
 
   function toggleNewVendor(v) {
     setNewTemplateVendors(prev => { const s = new Set(prev); s.has(v) ? s.delete(v) : s.add(v); return s; });
@@ -1197,15 +1204,25 @@ export default function Transfers() {
             </div>
           )}
 
-          {transfers.length === 0 && (
+          {transfers.length > 0 && (
+            <div style={{ marginBottom: "1rem" }}>
+              <Checkbox
+                label={`Show received transfers${hiddenReceivedCount > 0 ? ` (${hiddenReceivedCount} hidden)` : ""}`}
+                checked={showReceived}
+                onChange={setShowReceived}
+              />
+            </div>
+          )}
+
+          {visibleTransfers.length === 0 && (
             <Card>
-              <EmptyState heading="No transfers yet" image="">
+              <EmptyState heading={transfers.length === 0 ? "No transfers yet" : "No open transfers"} image="">
                 <p>Create a template-based transfer or use Ad-hoc Transfer for one-off stock moves.</p>
               </EmptyState>
             </Card>
           )}
 
-          {transfers.map(transfer => {
+          {visibleTransfers.map(transfer => {
             const isExpanded = expandedId === transfer.id;
             const poEdits = qtyEdits[transfer.id] ?? {};
             const poRemoved = removedItems[transfer.id] ?? new Set();
@@ -1415,7 +1432,7 @@ export default function Transfers() {
                                         <td style={{ padding: "6px 12px", textAlign: "right" }}>
                                           <Text tone="subdued">{hasOnHandData ? destNeedVal : "—"}</Text>
                                         </td>
-                                        <td style={{ padding: "6px 12px", width: "90px" }}>
+                                        <td style={{ padding: "6px 12px", width: "140px", minWidth: "140px" }}>
                                           <TextField
                                             label="" labelHidden
                                             type="number"
@@ -1498,7 +1515,7 @@ export default function Transfers() {
                                   </Text>
                                 </BlockStack>
                                 <InlineStack gap="300" blockAlign="end">
-                                  <div style={{ width: "100px" }}>
+                                  <div style={{ width: "140px" }}>
                                     <TextField
                                       label="Qty to transfer"
                                       type="number"
